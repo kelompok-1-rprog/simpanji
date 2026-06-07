@@ -1,0 +1,226 @@
+library(shiny)
+library(bs4Dash) 
+library(DT)
+library(plotly) 
+library(dplyr)  
+
+# UI
+ui <- dashboardPage(
+  title = "SIMPANJI - Sistem Manajemen",
+  help = FALSE, 
+  header = dashboardHeader(
+    title = dashboardBrand(
+      title = HTML(paste(icon("warehouse"), "SIMPANJI")),
+      color = "primary" 
+    ),
+    skin = "light",
+    status = "white"
+  ),
+  sidebar = dashboardSidebar(
+    skin = "light",
+    elevation = 3,
+    sidebarMenu(
+      id = "sidebarMenu",
+      menuItem("Dashboard", icon = icon("chart-pie"), tabName = "dashboard_tab"), 
+      menuItem("Warehouse", icon = icon("building"),
+               menuSubItem("Manajemen Gudang", tabName = "add_wh"),
+               menuSubItem("Edit/Hapus Warehouse", tabName = "edit_wh")
+      ),
+      menuItem("Master Barang", icon = icon("boxes"),
+               menuSubItem("Inventory Part", tabName = "inv_part"),
+               menuSubItem("Non Inventory Part", tabName = "non_inv"),
+               menuSubItem("Service", tabName = "service"),
+               menuSubItem("Grouping", tabName = "grouping")
+      ),
+      menuItem("Manajemen Barang", icon = icon("cogs"),
+               menuSubItem("Tambah Inventory", tabName = "add_inv"),
+               menuSubItem("Transaksi Stok", tabName = "transaksi_stok") 
+      ),
+      menuItem("Serial Number", icon = icon("barcode"),
+               menuSubItem("Input Serial", tabName = "serial_input"),
+               menuSubItem("List Serial", tabName = "serial_list")
+      ),
+      menuItem("Laporan", icon = icon("file-invoice"), tabName = "laporan")
+    )
+  ),
+  body = dashboardBody(
+    tags$head(tags$style(HTML("
+        /* ===== TEMA WARNA COKLAT GRADASI (SIMPANJI) ===== */
+        :root {
+          --coklat-1: #6F4E37; /* Coffee Brown (Primary) */
+          --coklat-2: #9C6644; /* Warm Latte (Info) */
+          --coklat-3: #B07D62; /* Caramel (Success) */
+          --coklat-4: #4A3022; /* Dark Mocha (Danger) */
+          
+          /* Variabel Warna Tabel Kritis */
+          --kritis-txt: #856404; 
+          --aman-txt: #155724;
+          --kritis-bg: #ffeeba;
+          --aman-bg: #d4edda;
+        }
+        
+        /* Override Primary */
+        .bg-primary, .card-primary:not(.card-outline) > .card-header { background-color: var(--coklat-1) !important; color: #ffffff !important; }
+        .btn-primary { background-color: var(--coklat-1) !important; border-color: var(--coklat-1) !important; color: #ffffff !important;}
+        .btn-primary:hover { background-color: var(--coklat-4) !important; border-color: var(--coklat-4) !important; }
+        .nav-pills .nav-link.active, .nav-pills .show>.nav-link { background-color: var(--coklat-1) !important; color: #ffffff !important; }
+        .card-primary.card-outline { border-top: 3px solid var(--coklat-1) !important; }
+        .text-primary { color: var(--coklat-1) !important; }
+        
+        /* Override Info */
+        .bg-info, .card-info:not(.card-outline) > .card-header { background-color: var(--coklat-2) !important; color: #ffffff !important; }
+        .btn-info { background-color: var(--coklat-2) !important; border-color: var(--coklat-2) !important; color: #ffffff !important;}
+        .card-info.card-outline { border-top: 3px solid var(--coklat-2) !important; }
+        
+        /* Override Success */
+        .bg-success, .card-success:not(.card-outline) > .card-header { background-color: var(--coklat-3) !important; color: #ffffff !important; }
+        .btn-success { background-color: var(--coklat-3) !important; border-color: var(--coklat-3) !important; color: #ffffff !important;}
+        .card-success.card-outline { border-top: 3px solid var(--coklat-3) !important; }
+        
+        /* Override Danger */
+        .bg-danger, .card-danger:not(.card-outline) > .card-header { background-color: var(--coklat-4) !important; color: #ffffff !important; }
+        .btn-danger { background-color: var(--coklat-4) !important; border-color: var(--coklat-4) !important; color: #ffffff !important;}
+        .card-danger.card-outline { border-top: 3px solid var(--coklat-4) !important; }
+        
+        /* ===== CSS DARK MODE ===== */
+        body.dark-mode {
+          --kritis-txt: #f8c471; 
+          --aman-txt: #82e0aa;
+          --kritis-bg: rgba(255, 193, 7, 0.15); 
+          --aman-bg: rgba(40, 167, 69, 0.15);
+        }
+        
+        body.dark-mode .dataTables_wrapper .dataTables_length label,
+        body.dark-mode .dataTables_wrapper .dataTables_filter label,
+        body.dark-mode .dataTables_wrapper .dataTables_info,
+        body.dark-mode .dataTables_wrapper .dataTables_paginate .paginate_button { color: #ffffff !important; }
+        body.dark-mode table.dataTable thead th { color: #ffffff !important; border-bottom-color: #4f5962 !important; }
+        body.dark-mode table.dataTable tbody tr { background-color: transparent !important; }
+        body.dark-mode table.dataTable tbody td { color: #ffffff; border-top-color: #4f5962; }
+        
+        body.dark-mode table.dataTable tbody tr[style*='color'] td { color: inherit !important; }
+        
+        body.dark-mode .dataTables_wrapper .dataTables_filter input,
+        body.dark-mode .dataTables_wrapper .dataTables_length select { background-color: #343a40 !important; color: #ffffff !important; border: 1px solid #6c757d !important; }
+    "))),
+    tabItems(
+      tabItem("dashboard_tab",
+              fluidRow(
+                valueBoxOutput("total_stock", width = 3),
+                valueBoxOutput("nilai_inventory", width = 3),
+                valueBoxOutput("barang_masuk_box", width = 3),
+                valueBoxOutput("barang_terjual_box", width = 3)
+              ),
+              fluidRow(
+                box(title = "Tren Stok Persediaan", status = "primary", solidHeader = TRUE, elevation = 2, width = 6, plotlyOutput("stock_chart")),
+                box(title = "Proporsi Kategori", status = "info", solidHeader = TRUE, elevation = 2, width = 6, plotlyOutput("category_chart"))
+              ),
+              fluidRow(
+                box(title = "Peringatan Stok Kritis", status = "danger", solidHeader = TRUE, elevation = 3, width = 12, DTOutput("minimum_stock"))
+              )
+      ),
+      tabItem("add_wh", h2("Manajemen Gudang"), fluidRow(box(width = 12, status = "primary", elevation = 2, textInput("wh_name", "Nama Warehouse"), actionButton("add_wh_btn", "Tambah Gudang", class = "btn-primary", icon = icon("plus")), br(), br(), DTOutput("wh_table")))),
+      tabItem("edit_wh", h2("Edit / Hapus Warehouse"), fluidRow(box(width = 12, status = "warning", elevation = 2, DTOutput("wh_edit_table"), br(), actionButton("delete_wh", "Hapus", class = "btn-danger", icon = icon("trash"))))),
+      tabItem("inv_part", h2("Inventory Part"), fluidRow(box(width = 12, elevation = 2, DTOutput("inv_table")))),
+      tabItem("non_inv", h2("Non Inventory Part"), fluidRow(box(width = 12, elevation = 2, DTOutput("non_inv_table")))),
+      tabItem("service", h2("Service"), fluidRow(box(width = 12, elevation = 2, DTOutput("service_table")))),
+      tabItem("grouping", h2("Grouping"), fluidRow(box(width = 12, elevation = 2, DTOutput("group_table")))),
+      tabItem("add_inv", h2("Tambah Data SIMPANJI"), fluidRow(box(width = 12, status = "primary", solidHeader = TRUE, elevation = 2, textInput("inv_kode", "Kode Barang"), textInput("inv_name", "Nama Barang"), selectInput("inv_wh", "Lokasi Gudang", choices = NULL), selectInput("inv_kat", "Kategori", choices = c("Elektronik", "ATK", "Furniture")), numericInput("inv_harga", "Harga", 0, min = 0), numericInput("inv_stock", "Stock Awal", 0, min = 0), numericInput("inv_min_stock", "Batas Minimal Stock", 0, min = 0), actionButton("add_inv_btn", "Simpan Data", class = "btn-primary", icon = icon("save"))))),
+      tabItem("transaksi_stok", h2("Transaksi Stok"), fluidRow(box(title = "Input Barang Masuk", status = "success", solidHeader = TRUE, elevation = 3, width = 6, selectInput("barang_masuk_item", "Pilih Barang", choices = NULL), numericInput("qty_masuk", "Jumlah Masuk", 1, min = 1), actionButton("btn_masuk", "Proses Masuk", class = "btn-success", icon = icon("arrow-circle-down"))), box(title = "Input Barang Keluar", status = "danger", solidHeader = TRUE, elevation = 3, width = 6, selectInput("barang_keluar_item", "Pilih Barang", choices = NULL), numericInput("qty_keluar", "Jumlah Keluar", 1, min = 1), actionButton("btn_keluar", "Proses Keluar", class = "btn-danger", icon = icon("arrow-circle-up"))))),
+      tabItem("serial_input", h2("Input Serial Number"), fluidRow(box(width = 12, status = "primary", elevation = 2, selectInput("serial_item", "Pilih Inventory", choices = NULL), textInput("serial", "Nomor Seri"), actionButton("add_serial", "Simpan Serial", class = "btn-primary", icon = icon("barcode"))))),
+      tabItem("serial_list", h2("Daftar Serial Number"), fluidRow(box(width = 12, elevation = 2, DTOutput("serial_table")))),
+      tabItem("laporan", h2("Laporan Persediaan"), fluidRow(box(width = 12, elevation = 3, DTOutput("laporan_table"))))
+    )
+  )
+)
+
+# SERVER
+server <- function(input, output, session){
+  
+  inventory <- reactiveVal(data.frame(Kode = c("E001", "A001"), Nama = c("Laptop Dell XPS", "Kertas A4 80g"), Gudang = c("Gudang Utama", "Gudang Utama"), Kategori = c("Elektronik", "ATK"), Harga = c(15000000, 50000), Stock = c(5, 100), MinStock = c(2, 20), Terjual = c(1, 10), stringsAsFactors = FALSE))
+  warehouse <- reactiveVal(data.frame(Gudang = c("Gudang Utama"), stringsAsFactors = FALSE))
+  non_inventory <- reactiveVal(data.frame(Kode = c("N001", "N002"), Nama = c("Tinta Printer", "Ballpoint"), Kategori = c("ATK", "ATK"), Harga = c(150000, 5000), Satuan = c("Botol", "Pcs"), stringsAsFactors = FALSE))
+  service_data <- reactiveVal(data.frame(Kode_Jasa = c("S001", "S002"), Nama_Jasa = c("Install OS", "Service Laptop"), Tarif = c(200000, 500000), stringsAsFactors = FALSE))
+  grouping_data <- reactiveVal(data.frame(Kode_Paket = c("P001", "P002"), Nama_Paket = c("Paket Kantor", "Paket IT"), Komponen = c("Kertas A4 + Ballpoint", "Laptop + Install OS"), Harga_Paket = c(55000, 15200000), stringsAsFactors = FALSE))
+  serial_data <- reactiveVal(data.frame(Barang = character(), Serial = character(), stringsAsFactors = FALSE))
+  
+  observe({
+    updateSelectInput(session, "inv_wh", choices = warehouse()$Gudang)
+    inv_list <- inventory()$Nama
+    updateSelectInput(session, "barang_masuk_item", choices = inv_list)
+    updateSelectInput(session, "barang_keluar_item", choices = inv_list)
+    updateSelectInput(session, "serial_item", choices = inv_list)
+  })
+  
+  observeEvent(input$add_inv_btn, {
+    df <- inventory()
+    df <- rbind(df, data.frame(Kode = input$inv_kode, Nama = input$inv_name, Gudang = input$inv_wh, Kategori = input$inv_kat, Harga = input$inv_harga, Stock = input$inv_stock, MinStock = input$inv_min_stock, Terjual = 0))
+    inventory(df)
+  })
+  
+  observeEvent(input$btn_masuk, {
+    df <- inventory()
+    idx <- which(df$Nama == input$barang_masuk_item)
+    if(length(idx) > 0){ df$Stock[idx] <- df$Stock[idx] + input$qty_masuk; inventory(df) }
+  })
+  
+  observeEvent(input$btn_keluar, {
+    df <- inventory()
+    idx <- which(df$Nama == input$barang_keluar_item)
+    if(length(idx) > 0){
+      if(df$Stock[idx] >= input$qty_keluar){ df$Stock[idx] <- df$Stock[idx] - input$qty_keluar; df$Terjual[idx] <- df$Terjual[idx] + input$qty_keluar; inventory(df) }
+    }
+  })
+  
+  observeEvent(input$add_serial, { df <- serial_data(); df <- rbind(df, data.frame(Barang = input$serial_item, Serial = input$serial)); serial_data(df) })
+  observeEvent(input$add_wh_btn, { df <- warehouse(); df <- rbind(df, data.frame(Gudang = input$wh_name)); warehouse(df) })
+  
+  # KPI
+  output$total_stock <- renderValueBox({ valueBox(sum(inventory()$Stock), "Total Stok Seluruh Gudang", icon = icon("boxes"), color = "info") })
+  output$nilai_inventory <- renderValueBox({ nilai <- sum(inventory()$Harga * inventory()$Stock); valueBox(paste0("Rp ", format(nilai, big.mark=".", scientific = FALSE)), "Nilai Persediaan", icon = icon("money-bill-wave"), color = "success") })
+  output$barang_masuk_box <- renderValueBox({ valueBox(sum(inventory()$Stock) + sum(inventory()$Terjual), "Inventory Masuk", icon = icon("arrow-circle-down"), color = "primary") }) 
+  output$barang_terjual_box <- renderValueBox({ valueBox(sum(inventory()$Terjual), "Inventory Terjual", icon = icon("shopping-cart"), color = "danger") })
+  
+  # Grafik
+  output$stock_chart <- renderPlotly({
+    req(nrow(inventory()) > 0)
+    plot_ly(inventory(), x = ~Nama, y = ~Stock, type = "bar", marker = list(color = '#6F4E37')) %>% # Coffee Brown
+      layout(paper_bgcolor = 'rgba(0,0,0,0)', plot_bgcolor = 'rgba(0,0,0,0)')
+  })
+  output$category_chart <- renderPlotly({
+    req(nrow(inventory()) > 0)
+    kategori <- inventory() %>% group_by(Kategori) %>% summarise(Jumlah = sum(Stock))
+    # Palet gradasi coklat SIMPANJI
+    coklat_palette <- c('#6F4E37', '#9C6644', '#B07D62', '#4A3022', '#D2B48C') 
+    plot_ly(kategori, labels = ~Kategori, values = ~Jumlah, type = "pie", hole = 0.6, marker = list(colors = coklat_palette)) %>% 
+      layout(paper_bgcolor = 'rgba(0,0,0,0)', plot_bgcolor = 'rgba(0,0,0,0)')
+  })
+  
+  # Tabel
+  output$wh_table <- renderDT({
+    wh_summary <- inventory() %>% group_by(Gudang) %>% summarise(Total_Barang = sum(Stock))
+    datatable(left_join(warehouse(), wh_summary, by = "Gudang") %>% mutate(Total_Barang = replace_na(Total_Barang, 0)), options = list(scrollX = TRUE))
+  })
+  
+  output$minimum_stock <- renderDT({
+    data_kritis <- inventory() %>% mutate(Status = ifelse(Stock <= MinStock, "Kritis", "Aman"))
+    datatable(data_kritis, options = list(scrollX = TRUE)) %>% 
+      formatStyle(
+        'Status', 
+        target = 'row', 
+        backgroundColor = styleEqual(c("Kritis", "Aman"), c("var(--kritis-bg)", "var(--aman-bg)")), 
+        color = styleEqual(c("Kritis", "Aman"), c("var(--kritis-txt)", "var(--aman-txt)")), 
+        fontWeight = "bold"
+      )
+  })
+  
+  output$wh_edit_table <- renderDT({ datatable(warehouse(), options = list(scrollX = TRUE)) })
+  output$inv_table <- renderDT({ datatable(inventory(), options = list(scrollX = TRUE)) })
+  output$non_inv_table <- renderDT({ datatable(non_inventory(), options = list(scrollX = TRUE)) })
+  output$service_table <- renderDT({ datatable(service_data(), options = list(scrollX = TRUE)) })
+  output$group_table <- renderDT({ datatable(grouping_data(), options = list(scrollX = TRUE)) })
+  output$laporan_table <- renderDT({ datatable(inventory() %>% mutate(NilaiPersediaan = Harga * Stock), options = list(scrollX = TRUE)) })
+  output$serial_table <- renderDT({ datatable(serial_data(), options = list(scrollX = TRUE)) })
+}
+
+shinyApp(ui, server)
